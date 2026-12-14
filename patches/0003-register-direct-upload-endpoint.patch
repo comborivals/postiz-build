@@ -1,0 +1,28 @@
+diff --git a/apps/backend/src/api/api.module.ts b/apps/backend/src/api/api.module.ts
+index 3876d7f9..84c0b8fd 100644
+--- a/apps/backend/src/api/api.module.ts
++++ b/apps/backend/src/api/api.module.ts
+@@ -18,6 +18,7 @@ import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
+ import { MediaController } from '@gitroom/backend/api/routes/media.controller';
+ import { ClippingController } from '@gitroom/backend/api/routes/clipping.controller';
+ import { MediaWidgetController } from '@gitroom/backend/api/routes/media.widget.controller';
++import { MediaDirectUploadController } from '@gitroom/backend/api/routes/media.direct.upload.controller';
+ import { UploadWidgetAuthMiddleware } from '@gitroom/backend/services/auth/upload.widget.auth.middleware';
+ import { ClippingWidgetController } from '@gitroom/backend/api/routes/clipping.widget.controller';
+ import { ClippingWidgetAuthMiddleware } from '@gitroom/backend/services/auth/clipping.widget.auth.middleware';
+@@ -88,6 +89,7 @@ const authenticatedController = [
+         RootController,
+         OAuthController,
+         MediaWidgetController,
++        MediaDirectUploadController,
+         ClippingWidgetController,
+       ]
+     : [
+@@ -101,6 +103,7 @@ const authenticatedController = [
+         NoAuthIntegrationsController,
+         OAuthController,
+         MediaWidgetController,
++        MediaDirectUploadController,
+         ClippingWidgetController,
+         ...authenticatedController,
+       ],

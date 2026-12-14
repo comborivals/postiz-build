@@ -4,7 +4,10 @@
 module.exports = {
   rootDir: __dirname,
   testEnvironment: 'node',
-  testMatch: ['<rootDir>/src/upload/chunked.upload.store.spec.ts'],
+  testMatch: [
+    '<rootDir>/src/upload/chunked.upload.store.spec.ts',
+    '<rootDir>/src/upload/upload.ticket.spec.ts',
+  ],
   transform: {
     '^.+\\.ts$': [
       'ts-jest',
