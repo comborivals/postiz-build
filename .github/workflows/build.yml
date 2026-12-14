@@ -1,10 +1,11 @@
 name: build
 
-# Builds Postiz (gitroomhq/postiz-app) from one pinned upstream commit, exactly like
-# upstream's own build-containers.yml (Dockerfile.dev), amd64 only, and pushes
-# ghcr.io/comborivals/postiz:<full commit sha>. Used only while a fix we need is on
-# upstream main but not yet in a release; production pins the image by tag in
-# comborivals/infra (.railway/railway.ts).
+# Builds Postiz (gitroomhq/postiz-app) from one pinned upstream commit like upstream's
+# own build-containers.yml (Dockerfile.dev), amd64 only, with this repo's additions:
+# overlay/ (new files, copied over the checkout) and patches/*.patch (changes to
+# upstream files, applied in order). Runs our tests inside the built image, then pushes
+# ghcr.io/comborivals/postiz:<upstream commit>-cr.<this repo's short commit>.
+# Production pins the image by tag in comborivals/infra (.railway/railway.ts).
 
 on:
   workflow_dispatch:
@@ -31,18 +32,36 @@ jobs:
         run: |
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full 40-character lower-case SHA" >&2; exit 1; }
 
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          path: build
+          persist-credentials: false
+
       - name: Checkout upstream
         uses: actions/checkout@v4
         with:
           repository: gitroomhq/postiz-app
           ref: ${{ inputs.commit }}
+          path: src
           submodules: false
           persist-credentials: false
 
       - name: Verify checkout
         env:
           COMMIT: ${{ inputs.commit }}
-        run: test "$(git rev-parse HEAD)" = "$COMMIT"
+        run: test "$(git -C src rev-parse HEAD)" = "$COMMIT"
+
+      - name: Apply overlay and patches
+        run: |
+          set -euo pipefail
+          cp -R build/overlay/. src/
+          shopt -s nullglob
+          for p in build/patches/*.patch; do
+            echo "applying $p"
+            git -C src apply --whitespace=nowarn "$GITHUB_WORKSPACE/$p"
+          done
+          git -C src status --short
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -54,16 +73,33 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Build and push
+      - name: Build
         env:
           COMMIT: ${{ inputs.commit }}
         run: |
+          set -euo pipefail
+          TAG="${COMMIT}-cr.${GITHUB_SHA:0:7}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
           docker buildx build --platform linux/amd64 \
-            -f Dockerfile.dev \
-            --build-arg "NEXT_PUBLIC_VERSION=main-${COMMIT:0:10}" \
+            -f src/Dockerfile.dev \
+            --build-arg "NEXT_PUBLIC_VERSION=main-${COMMIT:0:10}-cr.${GITHUB_SHA:0:7}" \
             --label "org.opencontainers.image.source=https://github.com/comborivals/postiz-build" \
             --label "org.opencontainers.image.revision=${COMMIT}" \
-            --label "org.opencontainers.image.description=Postiz built from gitroomhq/postiz-app@${COMMIT}" \
+            --label "org.opencontainers.image.description=Postiz gitroomhq/postiz-app@${COMMIT} with comborivals/postiz-build@${GITHUB_SHA}" \
             --pull --provenance=false --sbom=false \
-            --output "type=registry,name=ghcr.io/comborivals/postiz:${COMMIT}" .
-          echo "pushed ghcr.io/comborivals/postiz:${COMMIT}" >> "$GITHUB_STEP_SUMMARY"
+            --load -t "ghcr.io/comborivals/postiz:${TAG}" src
+
+      - name: Test inside the image
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint sh "ghcr.io/comborivals/postiz:${TAG}" -c '
+            set -e
+            cd /app
+            npx jest -c libraries/nestjs-libraries/jest.chunked-upload.config.js
+            grep -rlq uploadStartTool apps/backend/dist || { echo "uploadStartTool missing from the backend build" >&2; exit 1; }
+          '
+
+      - name: Push
+        run: |
+          docker push "ghcr.io/comborivals/postiz:${TAG}"
+          echo "pushed ghcr.io/comborivals/postiz:${TAG}" >> "$GITHUB_STEP_SUMMARY"
