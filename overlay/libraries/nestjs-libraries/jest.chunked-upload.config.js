@@ -7,6 +7,7 @@ module.exports = {
   testMatch: [
     '<rootDir>/src/upload/chunked.upload.store.spec.ts',
     '<rootDir>/src/upload/upload.ticket.spec.ts',
+    '<rootDir>/src/posts/post.content.update.spec.ts',
   ],
   transform: {
     '^.+\\.ts$': [

@@ -1,0 +1,100 @@
+diff --git a/libraries/nestjs-libraries/src/chat/tools/tool.list.ts b/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
+index 662054f..efa0cb4 100644
+--- a/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
++++ b/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
+@@ -30,6 +30,7 @@ import {
+   UploadStartTool,
+ } from '@gitroom/nestjs-libraries/chat/tools/upload.chunked.tools';
+ import { CreateUploadTicketTool } from '@gitroom/nestjs-libraries/chat/tools/upload.ticket.tool';
++import { PostContentTool } from '@gitroom/nestjs-libraries/chat/tools/post.content.tool';
+ 
+ export const toolList = [
+   IntegrationListTool,
+@@ -41,6 +42,7 @@ export const toolList = [
+   PostsListTool,
+   PostSettingsTool,
+   PostAttachmentsTool,
++  PostContentTool,
+   DeletePostTool,
+   IntegrationAnalyticsTool,
+   PostAnalyticsTool,
+diff --git a/libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts b/libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts
+index ec6fff7..0ee128f 100644
+--- a/libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts
++++ b/libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts
+@@ -58,6 +58,7 @@ import { validate } from 'class-validator';
+ import { plainToInstance } from 'class-transformer';
+ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+ import { postContentPlainText } from '@gitroom/helpers/utils/sanitize.post.content';
++import { withRootContent } from '@gitroom/nestjs-libraries/posts/post.content.update';
+ import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
+ import { countLength } from '@gitroom/helpers/utils/count.length';
+ import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
+@@ -1365,10 +1366,31 @@ export class PostsService {
+     );
+   }
+ 
++  // Same as updatePostSettings for the text of the main post (Combo Rival,
++  // comborivals/postiz-build): media, settings, comments and the publish date
++  // stay as they are, and the post is updated in place.
++  async updatePostContent(
++    orgId: string,
++    postId: string,
++    content: string,
++    creationMethod: CreationMethod
++  ) {
++    return this.updateUnpublishedPost(
++      orgId,
++      postId,
++      { content },
++      creationMethod
++    );
++  }
++
+   private async updateUnpublishedPost(
+     orgId: string,
+     postId: string,
+-    changes: { settings?: Record<string, any>; image?: MediaDto[] },
++    changes: {
++      settings?: Record<string, any>;
++      image?: MediaDto[];
++      content?: string;
++    },
+     creationMethod: CreationMethod
+   ): Promise<{ postId: string; publishDate: string }> {
+     // Ordered as post -> comments, root includes integration and tags.
+@@ -1418,18 +1440,22 @@ export class PostsService {
+ 
+     // Keep the existing content/ids so the posts are updated in place (the
+     // workflow identity is preserved) - only the passed changes differ.
+-    const value = ordered.map((p) => {
+-      let image = [];
+-      try {
+-        image = JSON.parse(p.image || '[]');
+-      } catch (err) {}
+-      return {
+-        id: p.id,
+-        content: p.content,
+-        delay: p.delay || 0,
+-        image: p.id === root.id && changes.image ? changes.image : image,
+-      };
+-    });
++    const value = withRootContent(
++      ordered.map((p) => {
++        let image = [];
++        try {
++          image = JSON.parse(p.image || '[]');
++        } catch (err) {}
++        return {
++          id: p.id,
++          content: p.content,
++          delay: p.delay || 0,
++          image: p.id === root.id && changes.image ? changes.image : image,
++        };
++      }),
++      root.id,
++      changes.content
++    );
+ 
+     // Same server-side validation as the dashboard / public create route.
+     const [validation] = await this.validatePosts(orgId, [

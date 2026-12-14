@@ -27,6 +27,14 @@ Current additions:
   `overlay/apps/backend/src/api/routes/media.direct.upload.controller.ts`; registration: patches 0002
   and 0003.
 
+- **Edit a post's text over MCP** (December 2026): MCP tool `postContentTool` replaces the content
+  of the main post of a scheduled (or draft) post in place, keeping its id, media, settings,
+  comments and publish date, through the same service path as upstream's `postSettingsTool` and
+  `postAttachmentsTool` (`updateUnpublishedPost`, with the same validation). Logic and tests:
+  `overlay/libraries/nestjs-libraries/src/posts/post.content.update*.ts`; tool:
+  `overlay/libraries/nestjs-libraries/src/chat/tools/post.content.tool.ts`; registration and the
+  service method: patch 0004.
+
 The base commit is past upstream's X OAuth 2.0 fix (`fe070b0`), which no release had yet.
 
 ## Run
