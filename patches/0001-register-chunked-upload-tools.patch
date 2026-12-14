@@ -1,0 +1,26 @@
+diff --git a/libraries/nestjs-libraries/src/chat/tools/tool.list.ts b/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
+index 84b5e1e3..3c4b2c4f 100644
+--- a/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
++++ b/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
+@@ -24,6 +24,11 @@ import { PostAnalyticsTool } from '@gitroom/nestjs-libraries/chat/tools/post.ana
+ import { UploadWidgetTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.tool';
+ import { UploadWidgetTicketTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.ticket.tool';
+ import { UploadWidgetStatusTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.status.tool';
++import {
++  UploadChunkTool,
++  UploadFinishTool,
++  UploadStartTool,
++} from '@gitroom/nestjs-libraries/chat/tools/upload.chunked.tools';
+ 
+ export const toolList = [
+   IntegrationListTool,
+@@ -47,6 +52,9 @@ export const toolList = [
+   ClippingWidgetTicketTool,
+   GenerateImageTool,
+   UploadFromUrlTool,
++  UploadStartTool,
++  UploadChunkTool,
++  UploadFinishTool,
+   MediaListTool,
+   MediaStatusTool,
+   UploadWidgetTool,
