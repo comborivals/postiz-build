@@ -1,0 +1,20 @@
+diff --git a/libraries/nestjs-libraries/src/chat/tools/tool.list.ts b/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
+index 3c4b2c4f..662054f8 100644
+--- a/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
++++ b/libraries/nestjs-libraries/src/chat/tools/tool.list.ts
+@@ -29,6 +29,7 @@ import {
+   UploadFinishTool,
+   UploadStartTool,
+ } from '@gitroom/nestjs-libraries/chat/tools/upload.chunked.tools';
++import { CreateUploadTicketTool } from '@gitroom/nestjs-libraries/chat/tools/upload.ticket.tool';
+ 
+ export const toolList = [
+   IntegrationListTool,
+@@ -55,6 +56,7 @@ export const toolList = [
+   UploadStartTool,
+   UploadChunkTool,
+   UploadFinishTool,
++  CreateUploadTicketTool,
+   MediaListTool,
+   MediaStatusTool,
+   UploadWidgetTool,

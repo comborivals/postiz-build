@@ -149,8 +149,57 @@ const DECLARED_TYPES = new Set([
   'video/mp4',
 ]);
 
-const MOV_REFUSED =
+export const MOV_REFUSED_TEXT =
   'MOV (QuickTime) files cannot be stored on this server and it has no video converter. Convert the file to MP4 (H.264 video, AAC audio) and upload that instead';
+
+// Checks what the caller declares before any byte is sent; shared by the
+// chunked upload and the upload ticket. The bytes are checked again at the
+// end (size, sha256, sniffed type): the declared values are never trusted
+export function checkStartInput(
+  input: StartInput,
+  limits: ChunkedUploadLimits = CHUNKED_UPLOAD_LIMITS
+) {
+  const filename = String(input.filename || '')
+    .split(/[\\/]/)
+    .pop()!
+    .trim();
+  if (!filename || filename.length > 255) {
+    throw new ChunkedUploadError(
+      'filename must be a file name of 1 to 255 characters'
+    );
+  }
+  const mimeType = String(input.mimeType || '').toLowerCase();
+  if (mimeType === 'video/quicktime') {
+    throw new ChunkedUploadError(MOV_REFUSED_TEXT);
+  }
+  if (!DECLARED_TYPES.has(mimeType)) {
+    throw new ChunkedUploadError(
+      `Unsupported mimeType ${mimeType || '(none)'}: send ${SUPPORTED_TYPES_TEXT}`
+    );
+  }
+  const totalBytes = input.totalBytes;
+  if (
+    !Number.isSafeInteger(totalBytes) ||
+    totalBytes < 1 ||
+    totalBytes > limits.maxFileBytes
+  ) {
+    throw new ChunkedUploadError(
+      `totalBytes must be a whole number from 1 to ${limits.maxFileBytes}`
+    );
+  }
+  if (mimeType.startsWith('image/') && totalBytes > limits.maxImageBytes) {
+    throw new ChunkedUploadError(
+      `Images may be at most ${limits.maxImageBytes} bytes`
+    );
+  }
+  const sha256 = String(input.sha256 || '').toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(sha256)) {
+    throw new ChunkedUploadError(
+      'sha256 must be the 64-character hex SHA-256 of the whole file'
+    );
+  }
+  return { filename, mimeType, totalBytes, sha256 };
+}
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
@@ -203,45 +252,7 @@ export class ChunkedUploadStore {
     await this.ready;
     await this.sweep();
 
-    const filename = String(input.filename || '')
-      .split(/[\\/]/)
-      .pop()!
-      .trim();
-    if (!filename || filename.length > 255) {
-      throw new ChunkedUploadError(
-        'filename must be a file name of 1 to 255 characters'
-      );
-    }
-    const mimeType = String(input.mimeType || '').toLowerCase();
-    if (mimeType === 'video/quicktime') {
-      throw new ChunkedUploadError(MOV_REFUSED);
-    }
-    if (!DECLARED_TYPES.has(mimeType)) {
-      throw new ChunkedUploadError(
-        `Unsupported mimeType ${mimeType || '(none)'}: send ${SUPPORTED_TYPES_TEXT}`
-      );
-    }
-    const totalBytes = input.totalBytes;
-    if (
-      !Number.isSafeInteger(totalBytes) ||
-      totalBytes < 1 ||
-      totalBytes > this.limits.maxFileBytes
-    ) {
-      throw new ChunkedUploadError(
-        `totalBytes must be a whole number from 1 to ${this.limits.maxFileBytes}`
-      );
-    }
-    if (mimeType.startsWith('image/') && totalBytes > this.limits.maxImageBytes) {
-      throw new ChunkedUploadError(
-        `Images may be at most ${this.limits.maxImageBytes} bytes`
-      );
-    }
-    const sha256 = String(input.sha256 || '').toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(sha256)) {
-      throw new ChunkedUploadError(
-        'sha256 must be the 64-character hex SHA-256 of the whole file'
-      );
-    }
+    const { filename, totalBytes, sha256 } = checkStartInput(input, this.limits);
     const open = [...this.uploads.values()].filter((u) => u.org === org);
     if (open.length >= this.limits.maxOpenPerOrg) {
       throw new ChunkedUploadError(
@@ -358,7 +369,7 @@ export class ChunkedUploadStore {
       const sniffed = sniffMedia(head);
       if (sniffed === 'quicktime') {
         await this.drop(upload);
-        throw new ChunkedUploadError(MOV_REFUSED);
+        throw new ChunkedUploadError(MOV_REFUSED_TEXT);
       }
       if (!sniffed) {
         await this.drop(upload);

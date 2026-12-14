@@ -18,6 +18,15 @@ Current additions:
   `patches/0001-register-chunked-upload-tools.patch`. The build runs the tests inside the image
   before pushing.
 
+- **Upload ticket** (December 2026): MCP tool `createUploadTicketTool` returns a one-time URL
+  `PUT /api/media-widget/direct/<ticket>` (raw file bytes as the body, no API key) for a script that
+  holds the file. Valid 15 minutes, one request, the declared file only (size, sha256, sniffed type);
+  saved to the organization that asked. This URL is outside Cloudflare Access by design (owner's
+  decision, 2026-12-14); the ticket is the only credential and only its hash is stored (Redis).
+  Logic and tests: `overlay/libraries/nestjs-libraries/src/upload/upload.ticket*.ts`; endpoint:
+  `overlay/apps/backend/src/api/routes/media.direct.upload.controller.ts`; registration: patches 0002
+  and 0003.
+
 The base commit is past upstream's X OAuth 2.0 fix (`fe070b0`), which no release had yet.
 
 ## Run
