@@ -419,6 +419,66 @@ export function snapErrorMessage(body: string): string | undefined {
   }
 }
 
+// One line for the logs about a failed Snap call: the endpoint, the HTTP
+// status, Snap's error code and message, its request id headers, the scopes
+// asked for and granted, and the body (cut to 2000 characters). Cookie and
+// authorization headers are dropped, and any token or secret in the body is
+// replaced, so the line never carries a credential.
+const SECRET_HEADER = /cookie|authorization|token|secret|api[-_]?key/i;
+const SECRET_FIELD =
+  /("?(?:access_token|refresh_token|id_token|client_secret|code_verifier|token)"?\s*[:=]\s*"?)[^"&,\s}]+/gi;
+
+export function redactSecrets(text: string): string {
+  return text
+    .replace(SECRET_FIELD, '$1[redacted]')
+    .replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi, 'Bearer [redacted]');
+}
+
+export function describeSnapFailure(params: {
+  method: string;
+  url: string;
+  status: number;
+  statusText?: string;
+  headers?: Record<string, string>;
+  body: string;
+  scopesRequested?: string[];
+  scopesGranted?: string[];
+  problem?: string;
+}): string {
+  const headers = Object.entries(params.headers || {})
+    .filter(([name]) => !SECRET_HEADER.test(name))
+    .map(([name, value]) => `${name}=${redactSecrets(String(value))}`)
+    .join('; ');
+  const requestIds = Object.entries(params.headers || {})
+    .filter(([name]) => /request[-_]?id|trace|correlation/i.test(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .join(', ');
+  const body = redactSecrets(params.body || '');
+  const shortBody =
+    body.length > 2000
+      ? `${body.slice(0, 2000)}… [${body.length - 2000} more chars]`
+      : body;
+  let requestId = '';
+  try {
+    requestId = JSON.parse(params.body)?.request_id || '';
+  } catch {
+    requestId = '';
+  }
+  return [
+    `Snapchat ${params.method} ${params.url.split('?')[0]}`,
+    `HTTP ${params.status}${params.statusText ? ' ' + params.statusText : ''}`,
+    params.problem ? `problem: ${params.problem}` : '',
+    `snap error: ${snapErrorMessage(params.body) || 'none in body'}`,
+    `request id: ${[requestId, requestIds].filter(Boolean).join(', ') || 'none'}`,
+    `scopes requested: ${(params.scopesRequested || []).join(' ') || 'unknown'}`,
+    `scopes granted: ${(params.scopesGranted || []).join(' ') || 'not reported by Snap'}`,
+    `headers: ${headers || 'none'}`,
+    `body: ${shortBody ? shortBody : '(empty)'}`,
+  ]
+    .filter(Boolean)
+    .join(' | ');
+}
+
 export type SnapErrorKind = 'refresh-token' | 'bad-body' | 'retry';
 
 // How Postiz should treat a failed Snap call (SocialAbstract.handleErrors).

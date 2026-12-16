@@ -18,6 +18,8 @@ import {
   savedStoryTitle,
   settingsProblem,
   snapErrorFor,
+  describeSnapFailure,
+  redactSecrets,
   snapErrorMessage,
   spotlightBody,
   splitParts,
@@ -415,5 +417,70 @@ describe('Snapchat answers', () => {
       STORY_VIEWS: [{ date: '2026-12-01', total: '5' }],
     });
     expect(parseDailyStats({})).toEqual({});
+  });
+});
+
+describe('describeSnapFailure', () => {
+  it('names the endpoint, status, Snap error, request id and scopes', () => {
+    const line = describeSnapFailure({
+      method: 'GET',
+      url: 'https://businessapi.snapchat.com/v1/public_profiles/my_profile',
+      status: 403,
+      statusText: 'Forbidden',
+      headers: { 'x-request-id': 'abc-123', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        request_status: 'ERROR',
+        request_id: 'snap-req-9',
+        error_code: 'AUTHORIZATION_PERMISSION_DENIED',
+        display_message: 'not allowed',
+      }),
+      scopesRequested: ['snapchat-profile-api', 'snapchat-marketing-api'],
+      scopesGranted: ['snapchat-marketing-api'],
+    });
+    expect(line).toContain('GET https://businessapi.snapchat.com/v1/public_profiles/my_profile');
+    expect(line).toContain('HTTP 403 Forbidden');
+    expect(line).toContain('AUTHORIZATION_PERMISSION_DENIED: not allowed');
+    expect(line).toContain('snap-req-9');
+    expect(line).toContain('x-request-id=abc-123');
+    expect(line).toContain('scopes requested: snapchat-profile-api snapchat-marketing-api');
+    expect(line).toContain('scopes granted: snapchat-marketing-api');
+  });
+
+  it('says the body was empty and never prints cookies, auth headers or tokens', () => {
+    const line = describeSnapFailure({
+      method: 'GET',
+      url: 'https://businessapi.snapchat.com/v1/public_profiles/my_profile?x=1',
+      status: 403,
+      headers: {
+        'set-cookie': 'sid=SECRETCOOKIE',
+        authorization: 'Bearer SECRETTOKEN',
+        'www-authenticate': 'Bearer error="insufficient_scope", token=SECRETTOKEN2',
+      },
+      body: '',
+    });
+    expect(line).toContain('body: (empty)');
+    expect(line).toContain('snap error: none in body');
+    expect(line).toContain('scopes granted: not reported by Snap');
+    expect(line).toContain('insufficient_scope');
+    expect(line).not.toContain('SECRET');
+    expect(line).not.toContain('?x=1');
+  });
+
+  it('redacts tokens and secrets inside a body', () => {
+    const text = redactSecrets(
+      '{"access_token":"AAA","refresh_token":"BBB","client_secret":"CCC","ok":1} Bearer DDD'
+    );
+    expect(text).not.toMatch(/AAA|BBB|CCC|DDD/);
+    expect(text).toContain('"ok":1');
+  });
+
+  it('cuts a long body', () => {
+    const line = describeSnapFailure({
+      method: 'GET',
+      url: 'https://x',
+      status: 500,
+      body: 'a'.repeat(3000),
+    });
+    expect(line).toContain('[1000 more chars]');
   });
 });
