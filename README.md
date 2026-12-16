@@ -35,6 +35,23 @@ Current additions:
   `overlay/libraries/nestjs-libraries/src/chat/tools/post.content.tool.ts`; registration and the
   service method: patch 0004.
 
+- **Snapchat provider** (December 2026): posts to a Snapchat Public Profile through Snap's Public
+  Profile API. Post types: **Story** (each photo or video of the post is a Snap on the public Story;
+  the text of the post is its caption; optional link, link sticker text and position, caption
+  position, and how long the Story stays up: 1, 2, 3 or 7 days), **Spotlight** (one video; the text
+  is its description, hashtags included, 160 characters; optional link, locale, and whether it shows
+  on the profile) and **Saved Story** (one Saved Story on the profile made of every photo and video
+  of the post, in order, with a title of up to 45 characters). Media is encrypted (AES-256-CBC) and
+  uploaded in 32 MB parts as Snap requires. Channel analytics read the profile's daily stats. Env:
+  `SNAPCHAT_CLIENT_ID`, `SNAPCHAT_CLIENT_SECRET`; redirect URL
+  `<FRONTEND_URL>/integrations/social/snapchat`. The API is allowlist-only: make the OAuth app in
+  Snap Ads Manager → Business Details and ask Snap to approve its client id before connecting.
+  Request bodies, encryption, checks and answers: `overlay/libraries/nestjs-libraries/src/integrations/social/snapchat.api*.ts`
+  (tested); provider: `snapchat.provider.ts` beside it; settings: `snapchat.dto.ts` and
+  `overlay/apps/frontend/src/components/new-launch/providers/snapchat/`; channel icon:
+  `overlay/apps/frontend/public/icons/platforms/snapchat.png` (a plain placeholder tile, swap in
+  Snap's official icon from its brand page if wanted); registration: patch 0005.
+
 The base commit is past upstream's X OAuth 2.0 fix (`fe070b0`), which no release had yet.
 
 ## Run
