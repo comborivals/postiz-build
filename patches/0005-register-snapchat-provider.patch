@@ -1,0 +1,85 @@
+diff --git a/.env.example b/.env.example
+index 7fd6356..76a3acd 100644
+--- a/.env.example
++++ b/.env.example
+@@ -158,6 +158,9 @@ TIKTOK_BUSINESS_CLIENT_ID=""
+ TIKTOK_BUSINESS_CLIENT_SECRET=""
+ PINTEREST_CLIENT_ID=""
+ PINTEREST_CLIENT_SECRET=""
++# Snapchat Public Profile (Story, Spotlight, Saved Stories). Make the OAuth app in Ads Manager → Business Details; Snap must allowlist it
++SNAPCHAT_CLIENT_ID=""
++SNAPCHAT_CLIENT_SECRET=""
+ DRIBBBLE_CLIENT_ID=""
+ DRIBBBLE_CLIENT_SECRET=""
+ TUMBLR_CLIENT_ID=""
+diff --git a/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx b/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx
+index 0492df9..797cf9a 100644
+--- a/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx
++++ b/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx
+@@ -17,6 +17,7 @@ import DiscordProvider from '@gitroom/frontend/components/new-launch/providers/d
+ import SlackProvider from '@gitroom/frontend/components/new-launch/providers/slack/slack.provider';
+ import KickProvider from '@gitroom/frontend/components/new-launch/providers/kick/kick.provider';
+ import TwitchProvider from '@gitroom/frontend/components/new-launch/providers/twitch/twitch.provider';
++import SnapchatProvider from '@gitroom/frontend/components/new-launch/providers/snapchat/snapchat.provider';
+ import MastodonProvider from '@gitroom/frontend/components/new-launch/providers/mastodon/mastodon.provider';
+ import BlueskyProvider from '@gitroom/frontend/components/new-launch/providers/bluesky/bluesky.provider';
+ import LemmyProvider from '@gitroom/frontend/components/new-launch/providers/lemmy/lemmy.provider';
+@@ -122,6 +123,10 @@ export const Providers = [
+     identifier: 'twitch',
+     component: TwitchProvider,
+   },
++  {
++    identifier: 'snapchat',
++    component: SnapchatProvider,
++  },
+   {
+     identifier: 'mastodon',
+     component: MastodonProvider,
+diff --git a/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts b/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts
+index d3747b1..617501a 100644
+--- a/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts
++++ b/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts
+@@ -9,6 +9,7 @@ import { DiscordDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-setti
+ import { SlackDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/slack.dto';
+ import { KickDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/kick.dto';
+ import { TwitchDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/twitch.dto';
++import { SnapchatDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/snapchat.dto';
+ import { InstagramDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/instagram.dto';
+ import { LinkedinDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/linkedin.dto';
+ import { IsIn } from 'class-validator';
+@@ -40,6 +41,7 @@ export type AllProvidersSettings =
+   | ProviderExtension<'slack', SlackDto>
+   | ProviderExtension<'kick', KickDto>
+   | ProviderExtension<'twitch', TwitchDto>
++  | ProviderExtension<'snapchat', SnapchatDto>
+   | ProviderExtension<'x', XDto>
+   | ProviderExtension<'linkedin', LinkedinDto>
+   | ProviderExtension<'linkedin-page', LinkedinDto>
+@@ -80,6 +82,7 @@ export const allProviders = (setEmpty?: any) => {
+     { value: SlackDto, name: 'slack' },
+     { value: KickDto, name: 'kick' },
+     { value: TwitchDto, name: 'twitch' },
++    { value: SnapchatDto, name: 'snapchat' },
+     { value: XDto, name: 'x' },
+     { value: LinkedinDto, name: 'linkedin' },
+     { value: LinkedinDto, name: 'linkedin-page' },
+diff --git a/libraries/nestjs-libraries/src/integrations/integration.manager.ts b/libraries/nestjs-libraries/src/integrations/integration.manager.ts
+index d84b03f..dfa41ae 100644
+--- a/libraries/nestjs-libraries/src/integrations/integration.manager.ts
++++ b/libraries/nestjs-libraries/src/integrations/integration.manager.ts
+@@ -32,6 +32,7 @@ import { ListmonkProvider } from '@gitroom/nestjs-libraries/integrations/social/
+ import { GmbProvider } from '@gitroom/nestjs-libraries/integrations/social/gmb.provider';
+ import { KickProvider } from '@gitroom/nestjs-libraries/integrations/social/kick.provider';
+ import { TwitchProvider } from '@gitroom/nestjs-libraries/integrations/social/twitch.provider';
++import { SnapchatProvider } from '@gitroom/nestjs-libraries/integrations/social/snapchat.provider';
+ import { SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+ import { AutomationActionParams } from '@gitroom/nestjs-libraries/integrations/automation.decorator';
+ import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
+@@ -59,6 +60,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
+   new SlackProvider(),
+   new KickProvider(),
+   new TwitchProvider(),
++  new SnapchatProvider(),
+   new MastodonProvider(),
+   new BlueskyProvider(),
+   new LemmyProvider(),

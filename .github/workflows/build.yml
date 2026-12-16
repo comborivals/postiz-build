@@ -100,6 +100,7 @@ jobs:
             grep -rlq createUploadTicketTool apps/backend/dist || { echo "createUploadTicketTool missing from the backend build" >&2; exit 1; }
             grep -rlq "media-widget/direct" apps/backend/dist || { echo "direct upload endpoint missing from the backend build" >&2; exit 1; }
             grep -rlq postContentTool apps/backend/dist || { echo "postContentTool missing from the backend build" >&2; exit 1; }
+            grep -rlq "businessapi.snapchat.com" apps/backend/dist || { echo "Snapchat provider missing from the backend build" >&2; exit 1; }
           '
 
       - name: Push
