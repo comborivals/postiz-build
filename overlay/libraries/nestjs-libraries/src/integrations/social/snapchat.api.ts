@@ -419,6 +419,113 @@ export function snapErrorMessage(body: string): string | undefined {
   }
 }
 
+// One line for the logs about a failed Snap call: the endpoint, the HTTP
+// status, Snap's error code and message, its request id headers, the scopes
+// asked for and granted, and the body (cut to 2000 characters). Cookie and
+// authorization headers are dropped, and any token or secret in the body is
+// replaced, so the line never carries a credential.
+const SECRET_HEADER = /cookie|authorization|token|secret|api[-_]?key/i;
+const SECRET_FIELD =
+  /("?(?:access_token|refresh_token|id_token|client_secret|code_verifier|token)"?\s*[:=]\s*"?)[^"&,\s}]+/gi;
+
+export function redactSecrets(text: string): string {
+  return text
+    .replace(SECRET_FIELD, '$1[redacted]')
+    .replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi, 'Bearer [redacted]');
+}
+
+export function describeSnapFailure(params: {
+  method: string;
+  url: string;
+  status: number;
+  statusText?: string;
+  headers?: Record<string, string>;
+  body: string;
+  scopesRequested?: string[];
+  scopesGranted?: string[];
+  problem?: string;
+}): string {
+  const headers = Object.entries(params.headers || {})
+    .filter(([name]) => !SECRET_HEADER.test(name))
+    .map(([name, value]) => `${name}=${redactSecrets(String(value))}`)
+    .join('; ');
+  const requestIds = Object.entries(params.headers || {})
+    .filter(([name]) => /request[-_]?id|trace|correlation/i.test(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .join(', ');
+  const body = redactSecrets(params.body || '');
+  const shortBody =
+    body.length > 2000
+      ? `${body.slice(0, 2000)}… [${body.length - 2000} more chars]`
+      : body;
+  let requestId = '';
+  try {
+    requestId = JSON.parse(params.body)?.request_id || '';
+  } catch {
+    requestId = '';
+  }
+  return [
+    `Snapchat ${params.method} ${params.url.split('?')[0]}`,
+    `HTTP ${params.status}${params.statusText ? ' ' + params.statusText : ''}`,
+    params.problem ? `problem: ${params.problem}` : '',
+    `snap error: ${snapErrorMessage(params.body) || 'none in body'}`,
+    `request id: ${[requestId, requestIds].filter(Boolean).join(', ') || 'none'}`,
+    `scopes requested: ${(params.scopesRequested || []).join(' ') || 'unknown'}`,
+    `scopes granted: ${(params.scopesGranted || []).join(' ') || 'not reported by Snap'}`,
+    `headers: ${headers || 'none'}`,
+    `body: ${shortBody ? shortBody : '(empty)'}`,
+  ]
+    .filter(Boolean)
+    .join(' | ');
+}
+
+export type SnapErrorKind = 'refresh-token' | 'bad-body' | 'retry';
+
+// How Postiz should treat a failed Snap call (SocialAbstract.handleErrors).
+// Every answer names the HTTP status, so a failure Snap sends with an empty
+// body still says in the logs what Snap answered, instead of "Unknown Error".
+export function snapErrorFor(
+  body: string,
+  status: number
+): { type: SnapErrorKind; value: string } | undefined {
+  const message = snapErrorMessage(body);
+  if (status === 401 || body.includes('invalid_token')) {
+    return {
+      type: 'refresh-token',
+      value: message || `Snapchat token expired (HTTP ${status})`,
+    };
+  }
+  if (body.includes('AUTHORIZATION_PERMISSION_DENIED')) {
+    return {
+      type: 'bad-body',
+      value: `Snapchat refused the request (HTTP ${status}): the app is not approved by Snap yet, or this account cannot post to the profile`,
+    };
+  }
+  if (body.includes('MEDIA_EXPIRED')) {
+    return { type: 'retry', value: 'Snapchat media expired, retrying' };
+  }
+  if (message) {
+    return { type: 'bad-body', value: `Snapchat (HTTP ${status}): ${message}` };
+  }
+  if (status === 429 || status >= 500) {
+    return {
+      type: 'retry',
+      value: `Snapchat answered HTTP ${status} with no details`,
+    };
+  }
+  if (status === 403) {
+    return {
+      type: 'bad-body',
+      value:
+        'Snapchat refused the request (HTTP 403, no details): the client ID is probably not allowlisted for the Public Profile API yet, or this account cannot manage the profile',
+    };
+  }
+  return {
+    type: 'bad-body',
+    value: `Snapchat answered HTTP ${status} with no details`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Stats: GET /v1/public_profiles/{id}/stats?assetType=PROFILE&granularity=DAY
 // → assets[].timeseries[].{start_time, fields[].{field.field_name, stats[].value}}

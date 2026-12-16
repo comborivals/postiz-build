@@ -17,6 +17,9 @@ import {
   savedStoryBody,
   savedStoryTitle,
   settingsProblem,
+  snapErrorFor,
+  describeSnapFailure,
+  redactSecrets,
   snapErrorMessage,
   spotlightBody,
   splitParts,
@@ -325,6 +328,46 @@ describe('Snapchat answers', () => {
     expect(snapErrorMessage('{}')).toBeUndefined();
   });
 
+  it('names the HTTP status when Snap sends no details', () => {
+    expect(snapErrorFor('', 403)).toEqual({
+      type: 'bad-body',
+      value: expect.stringContaining('HTTP 403'),
+    });
+    expect(snapErrorFor('', 403)!.value).toContain('allowlisted');
+    expect(snapErrorFor('', 404)).toEqual({
+      type: 'bad-body',
+      value: 'Snapchat answered HTTP 404 with no details',
+    });
+    expect(snapErrorFor('', 500)).toEqual({
+      type: 'retry',
+      value: 'Snapchat answered HTTP 500 with no details',
+    });
+    expect(snapErrorFor('', 429)!.type).toBe('retry');
+  });
+
+  it('keeps the known Snap errors', () => {
+    expect(snapErrorFor('', 401)!.type).toBe('refresh-token');
+    expect(snapErrorFor('{"error":"invalid_token"}', 400)!.type).toBe(
+      'refresh-token'
+    );
+    const denied = snapErrorFor(
+      JSON.stringify({ error_code: 'AUTHORIZATION_PERMISSION_DENIED' }),
+      403
+    )!;
+    expect(denied.type).toBe('bad-body');
+    expect(denied.value).toContain('HTTP 403');
+    expect(denied.value).toContain('not approved by Snap');
+    expect(snapErrorFor('{"error_code":"MEDIA_EXPIRED"}', 400)!.type).toBe(
+      'retry'
+    );
+    expect(
+      snapErrorFor(
+        JSON.stringify({ error_code: 'MEDIA_INVALID', display_message: 'Bad' }),
+        400
+      )
+    ).toEqual({ type: 'bad-body', value: 'Snapchat (HTTP 400): MEDIA_INVALID: Bad' });
+  });
+
   it('builds the stats query and sums daily stats', () => {
     const query = new URLSearchParams(
       statsQuery({
@@ -374,5 +417,70 @@ describe('Snapchat answers', () => {
       STORY_VIEWS: [{ date: '2026-12-01', total: '5' }],
     });
     expect(parseDailyStats({})).toEqual({});
+  });
+});
+
+describe('describeSnapFailure', () => {
+  it('names the endpoint, status, Snap error, request id and scopes', () => {
+    const line = describeSnapFailure({
+      method: 'GET',
+      url: 'https://businessapi.snapchat.com/v1/public_profiles/my_profile',
+      status: 403,
+      statusText: 'Forbidden',
+      headers: { 'x-request-id': 'abc-123', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        request_status: 'ERROR',
+        request_id: 'snap-req-9',
+        error_code: 'AUTHORIZATION_PERMISSION_DENIED',
+        display_message: 'not allowed',
+      }),
+      scopesRequested: ['snapchat-profile-api', 'snapchat-marketing-api'],
+      scopesGranted: ['snapchat-marketing-api'],
+    });
+    expect(line).toContain('GET https://businessapi.snapchat.com/v1/public_profiles/my_profile');
+    expect(line).toContain('HTTP 403 Forbidden');
+    expect(line).toContain('AUTHORIZATION_PERMISSION_DENIED: not allowed');
+    expect(line).toContain('snap-req-9');
+    expect(line).toContain('x-request-id=abc-123');
+    expect(line).toContain('scopes requested: snapchat-profile-api snapchat-marketing-api');
+    expect(line).toContain('scopes granted: snapchat-marketing-api');
+  });
+
+  it('says the body was empty and never prints cookies, auth headers or tokens', () => {
+    const line = describeSnapFailure({
+      method: 'GET',
+      url: 'https://businessapi.snapchat.com/v1/public_profiles/my_profile?x=1',
+      status: 403,
+      headers: {
+        'set-cookie': 'sid=SECRETCOOKIE',
+        authorization: 'Bearer SECRETTOKEN',
+        'www-authenticate': 'Bearer error="insufficient_scope", token=SECRETTOKEN2',
+      },
+      body: '',
+    });
+    expect(line).toContain('body: (empty)');
+    expect(line).toContain('snap error: none in body');
+    expect(line).toContain('scopes granted: not reported by Snap');
+    expect(line).toContain('insufficient_scope');
+    expect(line).not.toContain('SECRET');
+    expect(line).not.toContain('?x=1');
+  });
+
+  it('redacts tokens and secrets inside a body', () => {
+    const text = redactSecrets(
+      '{"access_token":"AAA","refresh_token":"BBB","client_secret":"CCC","ok":1} Bearer DDD'
+    );
+    expect(text).not.toMatch(/AAA|BBB|CCC|DDD/);
+    expect(text).toContain('"ok":1');
+  });
+
+  it('cuts a long body', () => {
+    const line = describeSnapFailure({
+      method: 'GET',
+      url: 'https://x',
+      status: 500,
+      body: 'a'.repeat(3000),
+    });
+    expect(line).toContain('[1000 more chars]');
   });
 });

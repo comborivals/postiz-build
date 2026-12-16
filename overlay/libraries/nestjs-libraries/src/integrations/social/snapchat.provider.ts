@@ -24,9 +24,11 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
   BadBody,
+  RefreshToken,
   SocialAbstract,
   ValidityMedia,
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { Integration } from '@prisma/client';
 import { SnapchatDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/snapchat.dto';
@@ -40,6 +42,7 @@ import {
   SNAP_TOKEN_URL,
   SnapchatSettings,
   apiUrl,
+  describeSnapFailure,
   authorizeUrl,
   createMediaBody,
   encryptMedia,
@@ -55,7 +58,7 @@ import {
   savedStoryBody,
   savedStoryTitle,
   settingsProblem,
-  snapErrorMessage,
+  snapErrorFor,
   spotlightBody,
   splitParts,
   statsQuery,
@@ -99,24 +102,7 @@ export class SnapchatProvider extends SocialAbstract implements SocialProvider {
   }
 
   public override handleErrors(body: string, status: number) {
-    const message = snapErrorMessage(body);
-    if (status === 401 || body.includes('invalid_token')) {
-      return { type: 'refresh-token' as const, value: message || 'Snapchat token expired' };
-    }
-    if (body.includes('AUTHORIZATION_PERMISSION_DENIED')) {
-      return {
-        type: 'bad-body' as const,
-        value:
-          'Snapchat refused the request: the app is not approved by Snap yet, or this account cannot post to the profile',
-      };
-    }
-    if (body.includes('MEDIA_EXPIRED')) {
-      return { type: 'retry' as const, value: 'Snapchat media expired, retrying' };
-    }
-    if (message) {
-      return { type: 'bad-body' as const, value: `Snapchat: ${message}` };
-    }
-    return undefined;
+    return snapErrorFor(body, status);
   }
 
   // -------------------------------------------------------------------------
@@ -155,7 +141,7 @@ export class SnapchatProvider extends SocialAbstract implements SocialProvider {
       ).json()
     );
 
-    const profile = await this.myProfile(token.accessToken);
+    const profile = await this.myProfile(token.accessToken, token.scopes);
 
     return {
       id: profile.id,
@@ -184,7 +170,7 @@ export class SnapchatProvider extends SocialAbstract implements SocialProvider {
       ).json()
     );
 
-    const profile = await this.myProfile(token.accessToken);
+    const profile = await this.myProfile(token.accessToken, token.scopes);
 
     return {
       id: profile.id,
@@ -199,13 +185,52 @@ export class SnapchatProvider extends SocialAbstract implements SocialProvider {
     };
   }
 
-  private async myProfile(accessToken: string) {
-    const response = await this.fetch(
-      `${SNAP_API}/v1/public_profiles/my_profile`,
-      { headers: { Authorization: `Bearer ${accessToken}` } },
-      this.identifier
-    );
-    return parseMyProfile(await response.json());
+  // The profile lookup right after sign-in. It calls Snap directly (not
+  // this.fetch) so that a refusal is written to the logs in full: endpoint,
+  // HTTP status, Snap's error and request id, scopes and body. The access
+  // token is never logged.
+  private async myProfile(accessToken: string, scopesGranted?: string[]) {
+    const url = `${SNAP_API}/v1/public_profiles/my_profile`;
+    for (let attempt = 1; ; attempt++) {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        dispatcher: getSsrfSafeDispatcher(),
+      } as any);
+      const body = await response.text();
+      const describe = (problem?: string) =>
+        describeSnapFailure({
+          method: 'GET',
+          url,
+          status: response.status,
+          statusText: response.statusText,
+          headers: Object.fromEntries(response.headers.entries()),
+          body,
+          scopesRequested: this.scopes,
+          scopesGranted,
+          problem,
+        });
+
+      if (response.status === 200) {
+        try {
+          return parseMyProfile(JSON.parse(body));
+        } catch (err) {
+          const detail = describe((err as Error).message);
+          console.error(`[snapchat] profile lookup failed: ${detail}`);
+          throw new BadBody(this.identifier, body, body, detail);
+        }
+      }
+
+      const detail = describe(`attempt ${attempt} of 3`);
+      console.error(`[snapchat] profile lookup failed: ${detail}`);
+      if ((response.status === 429 || response.status >= 500) && attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        continue;
+      }
+      if (response.status === 401) {
+        throw new RefreshToken(this.identifier, body, body, detail);
+      }
+      throw new BadBody(this.identifier, body, body, detail);
+    }
   }
 
   // -------------------------------------------------------------------------
