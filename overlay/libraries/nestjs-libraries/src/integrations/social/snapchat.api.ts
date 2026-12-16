@@ -419,6 +419,53 @@ export function snapErrorMessage(body: string): string | undefined {
   }
 }
 
+export type SnapErrorKind = 'refresh-token' | 'bad-body' | 'retry';
+
+// How Postiz should treat a failed Snap call (SocialAbstract.handleErrors).
+// Every answer names the HTTP status, so a failure Snap sends with an empty
+// body still says in the logs what Snap answered, instead of "Unknown Error".
+export function snapErrorFor(
+  body: string,
+  status: number
+): { type: SnapErrorKind; value: string } | undefined {
+  const message = snapErrorMessage(body);
+  if (status === 401 || body.includes('invalid_token')) {
+    return {
+      type: 'refresh-token',
+      value: message || `Snapchat token expired (HTTP ${status})`,
+    };
+  }
+  if (body.includes('AUTHORIZATION_PERMISSION_DENIED')) {
+    return {
+      type: 'bad-body',
+      value: `Snapchat refused the request (HTTP ${status}): the app is not approved by Snap yet, or this account cannot post to the profile`,
+    };
+  }
+  if (body.includes('MEDIA_EXPIRED')) {
+    return { type: 'retry', value: 'Snapchat media expired, retrying' };
+  }
+  if (message) {
+    return { type: 'bad-body', value: `Snapchat (HTTP ${status}): ${message}` };
+  }
+  if (status === 429 || status >= 500) {
+    return {
+      type: 'retry',
+      value: `Snapchat answered HTTP ${status} with no details`,
+    };
+  }
+  if (status === 403) {
+    return {
+      type: 'bad-body',
+      value:
+        'Snapchat refused the request (HTTP 403, no details): the client ID is probably not allowlisted for the Public Profile API yet, or this account cannot manage the profile',
+    };
+  }
+  return {
+    type: 'bad-body',
+    value: `Snapchat answered HTTP ${status} with no details`,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Stats: GET /v1/public_profiles/{id}/stats?assetType=PROFILE&granularity=DAY
 // → assets[].timeseries[].{start_time, fields[].{field.field_name, stats[].value}}

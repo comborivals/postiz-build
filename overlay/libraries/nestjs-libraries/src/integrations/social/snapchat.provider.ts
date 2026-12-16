@@ -55,7 +55,7 @@ import {
   savedStoryBody,
   savedStoryTitle,
   settingsProblem,
-  snapErrorMessage,
+  snapErrorFor,
   spotlightBody,
   splitParts,
   statsQuery,
@@ -99,24 +99,7 @@ export class SnapchatProvider extends SocialAbstract implements SocialProvider {
   }
 
   public override handleErrors(body: string, status: number) {
-    const message = snapErrorMessage(body);
-    if (status === 401 || body.includes('invalid_token')) {
-      return { type: 'refresh-token' as const, value: message || 'Snapchat token expired' };
-    }
-    if (body.includes('AUTHORIZATION_PERMISSION_DENIED')) {
-      return {
-        type: 'bad-body' as const,
-        value:
-          'Snapchat refused the request: the app is not approved by Snap yet, or this account cannot post to the profile',
-      };
-    }
-    if (body.includes('MEDIA_EXPIRED')) {
-      return { type: 'retry' as const, value: 'Snapchat media expired, retrying' };
-    }
-    if (message) {
-      return { type: 'bad-body' as const, value: `Snapchat: ${message}` };
-    }
-    return undefined;
+    return snapErrorFor(body, status);
   }
 
   // -------------------------------------------------------------------------

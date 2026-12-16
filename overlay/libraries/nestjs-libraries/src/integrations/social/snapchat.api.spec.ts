@@ -17,6 +17,7 @@ import {
   savedStoryBody,
   savedStoryTitle,
   settingsProblem,
+  snapErrorFor,
   snapErrorMessage,
   spotlightBody,
   splitParts,
@@ -323,6 +324,46 @@ describe('Snapchat answers', () => {
     ).toBe('MEDIA_INVALID: The media is invalid');
     expect(snapErrorMessage('not json')).toBeUndefined();
     expect(snapErrorMessage('{}')).toBeUndefined();
+  });
+
+  it('names the HTTP status when Snap sends no details', () => {
+    expect(snapErrorFor('', 403)).toEqual({
+      type: 'bad-body',
+      value: expect.stringContaining('HTTP 403'),
+    });
+    expect(snapErrorFor('', 403)!.value).toContain('allowlisted');
+    expect(snapErrorFor('', 404)).toEqual({
+      type: 'bad-body',
+      value: 'Snapchat answered HTTP 404 with no details',
+    });
+    expect(snapErrorFor('', 500)).toEqual({
+      type: 'retry',
+      value: 'Snapchat answered HTTP 500 with no details',
+    });
+    expect(snapErrorFor('', 429)!.type).toBe('retry');
+  });
+
+  it('keeps the known Snap errors', () => {
+    expect(snapErrorFor('', 401)!.type).toBe('refresh-token');
+    expect(snapErrorFor('{"error":"invalid_token"}', 400)!.type).toBe(
+      'refresh-token'
+    );
+    const denied = snapErrorFor(
+      JSON.stringify({ error_code: 'AUTHORIZATION_PERMISSION_DENIED' }),
+      403
+    )!;
+    expect(denied.type).toBe('bad-body');
+    expect(denied.value).toContain('HTTP 403');
+    expect(denied.value).toContain('not approved by Snap');
+    expect(snapErrorFor('{"error_code":"MEDIA_EXPIRED"}', 400)!.type).toBe(
+      'retry'
+    );
+    expect(
+      snapErrorFor(
+        JSON.stringify({ error_code: 'MEDIA_INVALID', display_message: 'Bad' }),
+        400
+      )
+    ).toEqual({ type: 'bad-body', value: 'Snapchat (HTTP 400): MEDIA_INVALID: Bad' });
   });
 
   it('builds the stats query and sums daily stats', () => {
