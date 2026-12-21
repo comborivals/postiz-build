@@ -35,6 +35,22 @@ Current additions:
   `overlay/libraries/nestjs-libraries/src/chat/tools/post.content.tool.ts`; registration and the
   service method: patch 0004.
 
+- **Snapchat channel** (December 2026): provider `snapchat` on Snap's Public Profile API. One
+  channel is one Public Profile, picked after login from the login's own profile and its
+  organizations' profiles. Post types (setting `type`): **Story** (every photo/video becomes a snap
+  of the public Story, in order; Snap takes no caption), **Spotlight** (one .mp4, 6-60s, the post
+  text is the description, up to 160 characters; `locale`, `skip_save_to_profile`), **Saved Story**
+  (a new titled Saved Story of the photos/videos in order; `title` up to 45 characters). Media is
+  AES-256-CBC encrypted and uploaded in parts as Snap requires; creates use upstream's
+  arm -> confirm -> publish handshake, so an interrupted create is reported, never repeated.
+  Profile and Spotlight/Saved Story analytics. Needs `SNAPCHAT_CLIENT_ID` / `SNAPCHAT_CLIENT_SECRET`
+  from an OAuth app made in Snap Business Manager (not the Snap Kit developer portal) and allowlisted
+  by Snap for the Public Profile API, redirect URI `<FRONTEND_URL>/integrations/social/snapchat`.
+  Provider: `overlay/libraries/nestjs-libraries/src/integrations/social/snapchat.provider.ts`;
+  logic and tests: `.../integrations/social/snapchat/snapchat.logic*.ts`; settings:
+  `.../dtos/posts/providers-settings/snapchat.dto.ts`; frontend: `overlay/apps/frontend/.../snapchat/`;
+  registration: patch 0005. The platform icon is a placeholder.
+
 The base commit is past upstream's X OAuth 2.0 fix (`fe070b0`), which no release had yet.
 
 ## Run

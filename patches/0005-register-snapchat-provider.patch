@@ -1,0 +1,117 @@
+diff --git a/.env.example b/.env.example
+index 7fd6356f..4f8639fd 100644
+--- a/.env.example
++++ b/.env.example
+@@ -158,6 +158,11 @@ TIKTOK_BUSINESS_CLIENT_ID=""
+ TIKTOK_BUSINESS_CLIENT_SECRET=""
+ PINTEREST_CLIENT_ID=""
+ PINTEREST_CLIENT_SECRET=""
++# Snapchat Public Profile API: an OAuth app made in Snap Business Manager
++# (Business Details), allowlisted by Snap. Redirect URI:
++# <FRONTEND_URL>/integrations/social/snapchat
++SNAPCHAT_CLIENT_ID=""
++SNAPCHAT_CLIENT_SECRET=""
+ DRIBBBLE_CLIENT_ID=""
+ DRIBBBLE_CLIENT_SECRET=""
+ TUMBLR_CLIENT_ID=""
+diff --git a/apps/frontend/src/components/launches/continue.integration.tsx b/apps/frontend/src/components/launches/continue.integration.tsx
+index 18cbcc78..3b80a14f 100644
+--- a/apps/frontend/src/components/launches/continue.integration.tsx
++++ b/apps/frontend/src/components/launches/continue.integration.tsx
+@@ -375,6 +375,7 @@ export const ContinueIntegration: FC<{
+       youtube: 'YouTube',
+       gmb: 'Google Business',
+       tumblr: 'Tumblr',
++      snapchat: 'Snapchat',
+       'tiktok-business': 'TikTok Business',
+     };
+     return names[provider] || provider;
+diff --git a/apps/frontend/src/components/new-launch/providers/continue-provider/list.tsx b/apps/frontend/src/components/new-launch/providers/continue-provider/list.tsx
+index d4900981..6d29262f 100644
+--- a/apps/frontend/src/components/new-launch/providers/continue-provider/list.tsx
++++ b/apps/frontend/src/components/new-launch/providers/continue-provider/list.tsx
+@@ -6,6 +6,7 @@ import { LinkedinContinue } from '@gitroom/frontend/components/new-launch/provid
+ import { GmbContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/gmb/gmb.continue';
+ import { YoutubeContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/youtube/youtube.continue';
+ import { TumblrContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/tumblr/tumblr.continue';
++import { SnapchatContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/snapchat/snapchat.continue';
+ 
+ export const continueProviderList = {
+   instagram: InstagramContinue,
+@@ -14,4 +15,5 @@ export const continueProviderList = {
+   gmb: GmbContinue,
+   youtube: YoutubeContinue,
+   tumblr: TumblrContinue,
++  snapchat: SnapchatContinue,
+ };
+diff --git a/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx b/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx
+index 0492df95..2a430277 100644
+--- a/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx
++++ b/apps/frontend/src/components/new-launch/providers/show.all.providers.tsx
+@@ -40,6 +40,7 @@ import SkoolProvider from '@gitroom/frontend/components/new-launch/providers/sko
+ import WhopProvider from '@gitroom/frontend/components/new-launch/providers/whop/whop.provider';
+ import MeweProvider from '@gitroom/frontend/components/new-launch/providers/mewe/mewe.provider';
+ import TumblrProvider from '@gitroom/frontend/components/new-launch/providers/tumblr/tumblr.provider';
++import SnapchatProvider from '@gitroom/frontend/components/new-launch/providers/snapchat/snapchat.provider';
+ 
+ export const Providers = [
+   {
+@@ -182,6 +183,10 @@ export const Providers = [
+     identifier: 'tumblr',
+     component: TumblrProvider,
+   },
++  {
++    identifier: 'snapchat',
++    component: SnapchatProvider,
++  },
+ ];
+ export const ShowAllProviders = forwardRef((props, ref) => {
+   const { date, current, global, selectedIntegrations, allIntegrations } =
+diff --git a/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts b/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts
+index d3747b10..667e92f6 100644
+--- a/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts
++++ b/libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts
+@@ -26,6 +26,7 @@ import { WhopDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings
+ import { MeweDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/mewe.dto';
+ import { TumblrDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tumblr.dto';
+ import { ThreadsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/threads.dto';
++import { SnapchatDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/snapchat.dto';
+ 
+ export type ProviderExtension<T extends string, M> = { __type: T } & M;
+ export type AllProvidersSettings =
+@@ -63,6 +64,7 @@ export type AllProvidersSettings =
+   | ProviderExtension<'skool', SkoolDto>
+   | ProviderExtension<'mewe', MeweDto>
+   | ProviderExtension<'tumblr', TumblrDto>
++  | ProviderExtension<'snapchat', SnapchatDto>
+   | ProviderExtension<'whop', WhopDto>;
+ 
+ type None = NonNullable<unknown>;
+@@ -104,6 +106,7 @@ export const allProviders = (setEmpty?: any) => {
+     { value: WhopDto, name: 'whop' },
+     { value: MeweDto, name: 'mewe' },
+     { value: TumblrDto, name: 'tumblr' },
++    { value: SnapchatDto, name: 'snapchat' },
+   ].filter((f) => f.value);
+ };
+ 
+diff --git a/libraries/nestjs-libraries/src/integrations/integration.manager.ts b/libraries/nestjs-libraries/src/integrations/integration.manager.ts
+index d84b03ff..831ef138 100644
+--- a/libraries/nestjs-libraries/src/integrations/integration.manager.ts
++++ b/libraries/nestjs-libraries/src/integrations/integration.manager.ts
+@@ -39,6 +39,7 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
+ import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
+ import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
+ import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
++import { SnapchatProvider } from '@gitroom/nestjs-libraries/integrations/social/snapchat.provider';
+ 
+ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
+   new XProvider(),
+@@ -76,6 +77,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
+   new SkoolProvider(),
+   new MeweProvider(),
+   new TumblrProvider(),
++  new SnapchatProvider(),
+   // new MastodonCustomProvider(),
+ ];
+ 
