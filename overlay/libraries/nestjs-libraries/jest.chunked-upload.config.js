@@ -9,6 +9,7 @@ module.exports = {
     '<rootDir>/src/upload/upload.ticket.spec.ts',
     '<rootDir>/src/posts/post.content.update.spec.ts',
     '<rootDir>/src/integrations/social/snapchat.api.spec.ts',
+    '<rootDir>/src/integrations/social/tiktok-browser.api.spec.ts',
   ],
   transform: {
     '^.+\\.ts$': [
