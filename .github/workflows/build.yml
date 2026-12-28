@@ -56,8 +56,6 @@ jobs:
         run: |
           set -euo pipefail
           cp -R build/overlay/. src/
-          # the TikTok (browser) channel shows upstream's own TikTok icon
-          cp src/apps/frontend/public/icons/platforms/tiktok.png src/apps/frontend/public/icons/platforms/tiktok-browser.png
           shopt -s nullglob
           for p in build/patches/*.patch; do
             echo "applying $p"
@@ -103,10 +101,6 @@ jobs:
             grep -rlq "media-widget/direct" apps/backend/dist || { echo "direct upload endpoint missing from the backend build" >&2; exit 1; }
             grep -rlq postContentTool apps/backend/dist || { echo "postContentTool missing from the backend build" >&2; exit 1; }
             grep -rlq "businessapi.snapchat.com" apps/backend/dist || { echo "Snapchat provider missing from the backend build" >&2; exit 1; }
-            grep -rlq TIKTOK_POSTER_URL apps/backend/dist || { echo "TikTok (browser) provider missing from the backend build" >&2; exit 1; }
-            grep -rlq TIKTOK_POSTER_URL apps/orchestrator/dist || { echo "TikTok (browser) provider missing from the orchestrator build" >&2; exit 1; }
-            grep -q captionFromContent apps/orchestrator/dist/apps/orchestrator/src/activities/post.activity.js || { echo "TikTok (browser) caption hook missing from the orchestrator build" >&2; exit 1; }
-            grep -rlq "Promotes your own brand" apps/frontend/.next || { echo "TikTok (browser) settings missing from the frontend build" >&2; exit 1; }
           '
 
       - name: Push
