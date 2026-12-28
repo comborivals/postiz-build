@@ -52,22 +52,6 @@ Current additions:
   `overlay/apps/frontend/public/icons/platforms/snapchat.png` (a plain placeholder tile, swap in
   Snap's official icon from its brand page if wanted); registration: patch 0005.
 
-- **TikTok (browser) channel** (December 2026): `tiktok-browser`, beside upstream's `tiktok`
-  channels, which stay as they are. It does not use TikTok's API: it calls a separate private
-  service that publishes the video. Exactly one MP4, always public (no audience setting); switches
-  for comments, the AI label and "your brand". No comments on posts, no analytics. Env:
-  `TIKTOK_POSTER_URL`, `TIKTOK_POSTER_TOKEN`, and optionally `TIKTOK_LOGIN_URL` (shown when TikTok
-  wants a login). Connecting has no form. Postiz checks the login once a day and marks the channel
-  when it is gone. The token stays in the environment; the channel's stored token is a fixed word.
-  A post id is published once, so a repeating post, or a published post scheduled again, fails
-  with a message that says to duplicate it, and keeps the link. Once Postiz has started sending a
-  post (it can wait up to 5 minutes for the service), an edit saved with "Just update the post
-  details" does not reach TikTok any more. Calls and their meaning:
-  `overlay/libraries/nestjs-libraries/src/integrations/social/tiktok-browser.api*.ts` (tested);
-  provider: `tiktok-browser.provider.ts` beside it; settings: `tiktok.browser.dto.ts` and
-  `overlay/apps/frontend/src/components/new-launch/providers/tiktok-browser/`; icon: upstream's
-  `tiktok.png`, copied by the build; registration and the caption hook: patch 0006.
-
 The base commit is past upstream's X OAuth 2.0 fix (`fe070b0`), which no release had yet.
 
 ## Run
